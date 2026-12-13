@@ -474,6 +474,7 @@
           await this.loadChart();
           this.sessionIntervals=[
             setInterval(()=>this.loadMetrics(),3000),
+            setInterval(()=>this.loadHealth(),10000),
             setInterval(()=>this.loadPulse(),30000),
             setInterval(()=>this.loadAlerts(),15000),
             setInterval(()=>this.loadMovers(),60000)
