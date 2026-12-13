@@ -659,6 +659,7 @@ async signInGoogle(){
         async loadMetrics(){
           try{
             this.metrics=await this.api("/api/metrics");
+            if(this.health.status==="OFFLINE")this.health={status:"online",health_check:"metrics fallback"};
             this.kpis=[
               {label:"Simulated API traffic",value:(this.metrics.requests_per_second||0).toLocaleString("en-IN")+" req/s",note:this.metrics.traffic_mode},
               {label:"Worker nodes",value:this.metrics.nodes??"—",note:"Local simulation only"},
