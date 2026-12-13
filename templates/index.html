@@ -648,7 +648,13 @@ async signInGoogle(){
           await Promise.all([this.loadMetrics(),this.loadAudit(),this.loadAlerts(),this.loadWatchlist()]);
         },
         async loadHealth(){
-          try{this.health=await this.api("/api/health");}catch(e){this.health={status:"OFFLINE"};}
+          try{this.health=await this.api("/api/health");}
+          catch(e){
+            try{
+              this.metrics=await this.api("/api/metrics");
+              this.health={status:"online",health_check:"metrics fallback"};
+            }catch(_){this.health={status:"OFFLINE"};}
+          }
         },
         async loadMetrics(){
           try{
