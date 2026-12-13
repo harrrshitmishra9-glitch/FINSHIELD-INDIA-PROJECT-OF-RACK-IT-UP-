@@ -1,0 +1,41 @@
+
+# Python
+__pycache__/
+*.py[cod]
+venv/
+.venv/
+env/
+
+# Secrets and credentials
+.env
+.env.*
+!.env.example
+*serviceAccountKey*.json
+*firebase-adminsdk*.json
+
+# Local configuration
+instance/
+*.log
+
+# Editor and OS
+.vscode/
+.DS_Store
+Thumbs.db
+# Local databases
+*.db
+*.sqlite
+*.sqlite3
+# Environment and secrets
+.env
+.env.*
+!.env.example
+.env.example
+
+# Private credentials
+*serviceAccountKey*.json
+*firebase-adminsdk*.json
+
+# Local databases
+*.db
+*.sqlite
+*.sqlite3

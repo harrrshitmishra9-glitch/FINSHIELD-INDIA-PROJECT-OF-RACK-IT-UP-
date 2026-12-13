@@ -1,0 +1,763 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#080e1b">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="FinShield">
+  <link rel="manifest" href="/static/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
+  <title>FinShield India v3.0 | Capital Market Intelligence</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+  <script defer src="/static/firebase-config.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    [x-cloak]{display:none!important}
+    body{background:#080e1b;color:#dbe5f5;font-family:Inter,ui-sans-serif,system-ui}
+    .panel{background:#101a2b;border:1px solid #26364e;border-radius:15px}
+    .muted{color:#91a4bf}
+    .field{width:100%;background:#081323;border:1px solid #33465f;border-radius:8px;padding:10px;color:#e5edf8}
+    .btn{border-radius:9px;padding:9px 13px;font-size:13px;font-weight:700}
+    .primary{background:#2563eb;color:white}
+    .secondary{background:#24344b;color:#dbeafe}
+    .danger{background:#7f1d1d;color:#fee2e2}
+    .navbtn{padding:11px 13px;border-radius:9px;font-size:13px;white-space:nowrap}
+    .navactive{background:#1d4ed8;color:white}
+    .navidle{background:#172438;color:#a9bad1}
+    .mono{font-family:ui-monospace,SFMono-Regular,monospace}
+    .light{background:#edf2f8;color:#172033}
+    .light .panel{background:white;border-color:#cbd5e1}
+    .light .field{background:#f8fafc;color:#172033;border-color:#cbd5e1}
+    .light .muted{color:#526176}
+    .light .navidle{background:#dbe4ef;color:#172033}
+    [x-cloak]{display:none!important}
+    .safe-bottom{padding-bottom:max(1rem,env(safe-area-inset-bottom))}
+    button,input,select,textarea{touch-action:manipulation}
+    @media(max-width:640px){.navbtn{padding:10px;font-size:12px}.panel{border-radius:12px}.field{font-size:16px}.feature-page{padding:14px}}
+  </style>
+</head>
+<body x-data="finshield()" x-init="init()" :class="lightMode?'light':''" @keydown.window="shortcuts($event)">
+  <section x-show="!isAuthenticated" x-cloak class="min-h-screen grid place-items-center p-4">
+    <div class="panel w-full max-w-md p-6 sm:p-8">
+      <div class="mb-6 text-center"><span class="inline-block rounded-xl bg-blue-600 px-3 py-2 font-black">FS</span><h1 class="mt-3 text-2xl font-black">FINSHIELD <span class="text-blue-400">INDIA</span></h1><p class="muted mt-2 text-sm">Sign in to open your market intelligence workspace.</p></div>
+      <div x-show="!firebaseReady" class="mb-4 rounded-lg border border-amber-500/40 bg-amber-950/30 p-3 text-xs text-amber-200">Firebase setup is required. Add your Firebase Web App configuration in <span class="mono">static/firebase-config.js</span>, then enable Google and Email/Password sign-in in Firebase Console.</div>
+      <div class="space-y-3">
+        <label class="block text-xs muted">Email address<input class="field mt-1" type="email" autocomplete="email" x-model="loginEmail" placeholder="you@example.com"></label>
+        <label class="block text-xs muted">Password<input class="field mt-1" type="password" autocomplete="current-password" x-model="loginPassword" placeholder="Your password"></label>
+        <button class="btn primary w-full py-3" @click="signInEmail()" :disabled="!firebaseReady || authBusy">Sign in with email</button>
+        <button class="btn secondary w-full py-3" @click="createAccount()" :disabled="!firebaseReady || authBusy">Create email account</button>
+        <div class="flex items-center gap-3"><div class="h-px flex-1 bg-slate-700"></div><span class="muted text-xs">OR</span><div class="h-px flex-1 bg-slate-700"></div></div>
+        <button class="btn secondary w-full py-3" @click="signInGoogle()" :disabled="!firebaseReady || authBusy">Continue with Google</button>
+        <button class="w-full text-xs text-blue-300 underline" @click="resetPassword()" :disabled="!firebaseReady">Forgot password?</button>
+      </div>
+      <p x-show="authMessage" x-text="authMessage" class="mt-4 rounded-lg bg-slate-900 p-3 text-xs" role="status"></p>
+      <p class="muted mt-5 text-center text-[11px]">Firebase verifies your sign-in, and Flask verifies a Firebase ID token on every API request.</p>
+    </div>
+  </section>
+  <div x-show="isAuthenticated" x-cloak>
+
+  <header class="border-b border-slate-700/70 px-4 py-4 md:px-7">
+    <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4">
+      <div>
+        <div class="flex items-center gap-2">
+          <span class="rounded-lg bg-blue-600 px-2 py-1 font-black">FS</span>
+          <h1 class="text-xl font-black tracking-wide">FINSHIELD <span class="text-blue-400">INDIA</span></h1>
+          <span class="rounded-full border border-blue-500/50 px-2 py-1 text-xs text-blue-300">v3.0</span>
+        </div>
+        <p class="muted mt-1 text-xs">Capital Market · Corporate · MSME · Portfolio Intelligence</p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="rounded-full bg-emerald-950 px-3 py-2 text-xs text-emerald-300" x-text="health.status||'CONNECTING'"></span>
+        <select class="field !w-auto !py-2 text-xs" x-model="role">
+          <option value="Broker / Cloud Admin">Broker / Cloud Admin</option>
+          <option value="Corporate CFO">Corporate CFO</option>
+          <option value="Shop / MSME Owner">Shop / MSME Owner</option>
+        </select>
+        <button class="btn secondary" @click="lightMode=!lightMode">Contrast</button>
+        <button class="btn secondary" @click="showAlerts=!showAlerts">Alerts <span x-text="alerts.length"></span></button>
+        <span class="muted hidden text-xs sm:inline" x-text="authUser?.email||''"></span>
+        <button class="btn danger" @click="signOutUser()">Sign out</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="mx-auto max-w-7xl space-y-5 p-4 md:p-7">
+    <section class="panel grid gap-3 p-4 md:grid-cols-2">
+      <div>
+        <p class="muted text-xs uppercase tracking-widest">Indian market pulse</p>
+        <div class="mt-2 flex flex-wrap gap-5">
+          <div><p class="muted text-xs">NIFTY 50</p><strong class="text-xl" x-text="pulse['^NSEI']?.price??'—'"></strong><span class="ml-2 text-xs" :class="(pulse['^NSEI']?.change_pct||0)>=0?'text-emerald-400':'text-red-400'" x-text="pulse['^NSEI']?.change_pct!=null?pulse['^NSEI'].change_pct+'%':''"></span></div>
+          <div><p class="muted text-xs">SENSEX</p><strong class="text-xl" x-text="pulse['^BSESN']?.price??'—'"></strong><span class="ml-2 text-xs" :class="(pulse['^BSESN']?.change_pct||0)>=0?'text-emerald-400':'text-red-400'" x-text="pulse['^BSESN']?.change_pct!=null?pulse['^BSESN'].change_pct+'%':''"></span></div>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div><p class="muted text-xs">Gateway mode</p><p class="font-bold" x-text="metrics.traffic_mode||'Loading'"></p><p class="muted text-xs" x-text="metrics.requests_per_second+' simulated req/s · '+metrics.nodes+' nodes"></p></div>
+        <button class="btn danger" @click="stress()">Inject Market Surge</button>
+      </div>
+      <p class="muted text-xs md:col-span-2">Market data is supplied by Yahoo Finance and may be delayed or unavailable. Gateway traffic, worker nodes, cost savings and stress tests are local simulations.</p>
+    </section>
+
+    <section class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <template x-for="k in kpis" :key="k.label">
+        <div class="panel p-4"><p class="muted text-xs" x-text="k.label"></p><p class="mt-2 text-2xl font-bold" x-text="k.value"></p><p class="muted mt-1 text-xs" x-text="k.note"></p></div>
+      </template>
+    </section>
+
+    <nav class="flex gap-2 overflow-x-auto pb-1">
+      <template x-for="tab in tabs" :key="tab">
+        <button class="navbtn" :class="activeTab===tab?'navactive':'navidle'" @click="activeTab=tab" x-text="tab"></button>
+      </template>
+    </nav>
+
+    <section x-show="activeTab===tabs[0]" x-cloak class="space-y-4">
+      <div class="panel overflow-hidden p-3">
+        <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <div><h2 class="font-bold">Live Indian market ticker tape</h2><p class="muted text-xs">TradingView widget · availability and delay depend on exchange data permissions.</p></div>
+          <span class="rounded-full bg-slate-900 px-3 py-1 text-xs text-emerald-300">Market terminal</span>
+        </div>
+        <div class="tradingview-widget-container">
+          <div class="tradingview-widget-container__widget"></div>
+          <script type="text/javascript" src="https://s3.tradingview.com/external-embedding/embed-widget-ticker-tape.js" async>
+          {"symbols":[{"proName":"NSE:NIFTY","title":"NIFTY"},{"proName":"BSE:SENSEX","title":"SENSEX"},{"proName":"NSE:RELIANCE","title":"RELIANCE"},{"proName":"NSE:TCS","title":"TCS"},{"proName":"NSE:HDFCBANK","title":"HDFCBANK"},{"proName":"NSE:INFY","title":"INFY"},{"proName":"NSE:TATAMOTORS","title":"TATAMOTORS"}],"showSymbolLogo":true,"isTransparent":true,"displayMode":"adaptive","colorTheme":"dark","locale":"en"}
+          </script>
+        </div>
+      </div>
+
+      <div class="grid gap-4 xl:grid-cols-[minmax(0,1.5fr)_minmax(300px,0.8fr)]">
+        <div class="panel p-3">
+          <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div><h2 class="font-bold">Interactive advanced chart</h2><p class="muted text-xs">Search symbols such as RELIANCE, ZOMATO or TATASTEEL.</p></div>
+            <button class="btn secondary" @click="setTerminalTicker('^NSEI')">Load NIFTY 50 in FinShield</button>
+          </div>
+          <div class="tradingview-widget-container" style="height:520px;width:100%">
+            <div class="tradingview-widget-container__widget" style="height:calc(100% - 32px);width:100%"></div>
+            <script type="text/javascript" src="https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js" async>
+            {"autosize":true,"symbol":"BSE:SENSEX","interval":"D","timezone":"Asia/Kolkata","theme":"dark","style":"1","locale":"en","allow_symbol_change":true,"calendar":false,"support_host":"https://www.tradingview.com"}
+            </script>
+          </div>
+          <p class="muted mt-2 text-xs">TradingView chart is an embedded third-party chart. Its displayed feed may be delayed or restricted.</p>
+        </div>
+
+        <div class="space-y-4">
+          <div class="panel p-4">
+            <div class="flex items-center justify-between gap-2"><h2 class="font-bold">FinShield quote snapshot</h2><button class="btn secondary" @click="loadQuote()">Refresh</button></div>
+            <div class="mt-3 flex gap-2"><input class="field" x-model="ticker" placeholder="RELIANCE.NS"><button class="btn primary" @click="setTerminalTicker(ticker)">Load</button></div>
+            <div class="mt-3 grid grid-cols-2 gap-2">
+              <template x-for="v in quoteFields.slice(0,6)" :key="v.label"><div class="rounded-lg bg-slate-900/70 p-3"><p class="muted text-xs" x-text="v.label"></p><p class="mt-1 text-sm font-bold" x-text="v.value"></p></div></template>
+            </div>
+            <p class="muted mt-2 text-xs" x-text="quote.data_source||'Waiting for Yahoo Finance quote'"></p>
+          </div>
+          <div class="panel p-4">
+            <div class="flex flex-wrap items-center justify-between gap-2"><h2 class="font-bold">NSE/BSE movers & sector scan</h2><button class="btn secondary" @click="loadMovers()">Refresh movers</button></div>
+            <p class="muted mt-1 text-xs" x-text="marketMovers.as_of||marketMovers.error||'Loading snapshot…'"></p>
+            <div class="mt-3 grid grid-cols-2 gap-3">
+              <div><p class="mb-2 text-xs font-bold text-emerald-300">TOP GAINERS</p>
+                <template x-for="m in marketMovers.gainers||[]" :key="m.ticker"><button class="flex w-full justify-between border-b border-slate-800 py-2 text-left text-xs" @click="setTerminalTicker(m.ticker)"><span><span x-text="m.ticker"></span><span class="muted ml-1" x-text="'₹'+Number(m.price).toLocaleString('en-IN')"></span><span class="muted ml-1" x-text="'Vol '+m.volume_spike_pct+'%'"></span></span><span class="text-emerald-300" x-text="'+'+m.change_pct+'%'"></span></button></template>
+              </div>
+              <div><p class="mb-2 text-xs font-bold text-red-300">TOP LOSERS</p>
+                <template x-for="m in marketMovers.losers||[]" :key="m.ticker"><button class="flex w-full justify-between border-b border-slate-800 py-2 text-left text-xs" @click="setTerminalTicker(m.ticker)"><span><span x-text="m.ticker"></span><span class="muted ml-1" x-text="'₹'+Number(m.price).toLocaleString('en-IN')"></span><span class="muted ml-1" x-text="'Vol '+m.volume_spike_pct+'%'"></span></span><span class="text-red-300" x-text="m.change_pct+'%'"></span></button></template>
+              </div>
+            </div>
+            <div class="mt-3"><p class="mb-2 text-xs font-bold">SECTOR SNAPSHOT</p><template x-for="s in marketMovers.sectors||[]" :key="s.sector"><div class="flex justify-between border-b border-slate-800 py-1 text-xs"><span x-text="s.sector"></span><span x-text="s.average_change_pct+'% · '+s.stocks_available+' symbols'"></span></div></template></div>
+            <p class="muted mt-3 text-xs" x-text="marketMovers.source||'Data source unavailable'"></p>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel p-4">
+        <div><h2 class="font-bold">Paper trading & risk guardrail simulator</h2><p class="muted text-xs">Practice calculations only. No broker connection or exchange order is made.</p></div>
+        <div class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <label class="text-xs muted">Ticker<input class="field mt-1" x-model="paper.ticker"></label>
+          <label class="text-xs muted">Side<select class="field mt-1" x-model="paper.side"><option>BUY</option><option>SELL</option></select></label>
+          <label class="text-xs muted">Quantity<input class="field mt-1" type="number" min="1" x-model.number="paper.quantity"></label>
+          <label class="text-xs muted">Capital (₹)<input class="field mt-1" type="number" min="1" x-model.number="paper.capital"></label>
+          <label class="text-xs muted">Leverage (1×–20×)<input class="field mt-1" type="number" min="1" max="20" x-model.number="paper.leverage"></label>
+          <label class="text-xs muted">Entry price (0 = current)<input class="field mt-1" type="number" min="0" step="0.01" x-model.number="paper.entry_price"></label>
+          <label class="text-xs muted sm:col-span-2">Optional tip / message for manipulation screening<textarea class="field mt-1" rows="2" x-model="paper.tip_text" placeholder="Paste a suspicious stock tip, if any"></textarea></label>
+        </div>
+        <div class="mt-3"><button class="btn primary" @click="runPaperTrade()">Run paper trade & risk checks</button></div>
+        <div x-show="paperResult" x-cloak class="mt-4 rounded-xl border border-slate-700 bg-slate-950/60 p-4">
+          <div class="flex flex-wrap items-center justify-between gap-2"><h3 class="font-bold">Simulation result</h3><span class="rounded-full px-3 py-1 text-xs font-bold" :class="paperResult?.blocked?'bg-red-950 text-red-300':'bg-emerald-950 text-emerald-300'" x-text="paperResult?.decision||'ERROR'"></span></div>
+          <div class="mt-3 grid gap-3 sm:grid-cols-3">
+            <div><p class="muted text-xs">Market price</p><p class="text-lg font-bold" x-text="paperResult?.market_price!=null?'₹'+Number(paperResult.market_price).toLocaleString('en-IN'):'—'"></p></div>
+            <div><p class="muted text-xs">Estimated margin</p><p class="text-lg font-bold" x-text="paperResult?.estimated_margin!=null?'₹'+Number(paperResult.estimated_margin).toLocaleString('en-IN'):'—'"></p></div>
+            <div><p class="muted text-xs">Mark-to-market P&L</p><p class="text-lg font-bold" :class="(paperResult?.mark_to_market_pnl||0)>=0?'text-emerald-300':'text-red-300'" x-text="paperResult?.mark_to_market_pnl!=null?'₹'+Number(paperResult.mark_to_market_pnl).toLocaleString('en-IN'):'—'"></p></div>
+          </div>
+          <ul class="mt-3 list-disc pl-5 text-sm"><template x-for="(reason,i) in (paperResult?.guardrail_reasons||[])" :key="i"><li x-text="reason"></li></template></ul>
+          <p class="muted mt-2 text-xs" x-text="paperResult?.disclaimer||paperResult?.error||''"></p>
+        </div>
+      </div>
+    </section>
+
+    <section x-show="activeTab===tabs[1] && !featurePageOpen" x-cloak class="space-y-4">
+      <div class="panel p-4 sm:p-5">
+        <div class="flex flex-wrap items-center justify-between gap-3"><div><p class="text-xs uppercase tracking-widest text-blue-300">52 advanced tools</p><p class="muted mt-1 text-xs">Open the investigation group and choose a tool. Every tool opens in its own full-page workspace.</p></div><input class="field !w-full sm:!w-64" placeholder="Search by feature name…" x-model="featureFilter"></div>
+        <details open class="mt-4 rounded-xl border border-slate-700 bg-slate-950/30">
+          <summary class="cursor-pointer list-none p-4 font-bold"><span class="mr-2 text-blue-300">▾</span>Investigation: Investigating the Market and Business by Advanced Features <span class="muted ml-1 text-xs" x-text="'('+visibleFeatures.length+' tools)' "></span></summary>
+          <div class="grid gap-3 border-t border-slate-700 p-3 sm:grid-cols-2 xl:grid-cols-3">
+            <template x-for="f in visibleFeatures" :key="f.id">
+              <button @click="selectFeature(f)" class="rounded-xl border border-slate-700 bg-slate-900/70 p-4 text-left transition hover:border-blue-400 hover:bg-blue-950/30">
+                <div class="flex items-center justify-between gap-2"><span class="text-[10px] font-semibold uppercase tracking-wider text-blue-300" x-text="tabsFor(f.id)"></span><span class="muted text-[10px]" x-text="f.method"></span></div>
+                <p class="mt-2 text-sm font-bold" x-text="f.title"></p><p class="muted mt-2 text-xs leading-5" x-text="f.desc"></p><p class="mt-3 text-xs font-semibold text-blue-300">Open investigation →</p>
+              </button>
+            </template>
+          </div>
+        </details>
+      </div>
+    </section>
+
+    <section x-show="featurePageOpen" x-cloak class="feature-page fixed inset-0 z-[60] overflow-y-auto bg-[#080e1b] p-4 sm:p-7">
+      <div class="mx-auto max-w-6xl space-y-5 safe-bottom">
+        <div class="flex flex-wrap items-center justify-between gap-3"><button class="btn secondary" @click="closeFeaturePage()">← Back to investigations</button><span class="rounded-full border border-blue-500/40 px-3 py-1 text-xs text-blue-300" x-text="selected?.method+' · Existing Flask endpoint'"></span></div>
+        <div class="panel p-5 sm:p-7"><p class="text-xs uppercase tracking-widest text-blue-300">Investigation workspace</p><h1 class="mt-2 text-2xl font-black sm:text-3xl" x-text="selected?.title||'Select an investigation'"></h1><p class="muted mt-3 max-w-4xl text-sm leading-6" x-text="selected?.desc"></p><p class="muted mt-3 text-xs" x-text="'Tool endpoint: '+(selected?.path||'')"></p></div>
+        <div class="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(280px,.8fr)]">
+          <div class="panel p-5">
+            <div class="flex items-center justify-between gap-3"><h2 class="font-bold">Investigation inputs</h2><button class="btn secondary" @click="resetPayload()">Reset inputs</button></div>
+            <div class="mt-4 grid gap-3 sm:grid-cols-2">
+              <template x-for="field in formFields" :key="field.key">
+                <label class="block text-xs muted" :class="field.isLong?'sm:col-span-2':''"><span class="mb-1 block font-semibold" x-text="field.key.replaceAll('_',' ').replace(/\b\w/g,c=>c.toUpperCase())"></span>
+                  <template x-if="field.isBoolean"><span class="flex items-center gap-2"><input type="checkbox" x-model="selected.payload[field.key]"><span x-text="selected.payload[field.key]?'Enabled':'Disabled'"></span></span></template>
+                  <template x-if="field.isLong"><textarea class="field mt-1" rows="5" x-model="selected.payload[field.key]"></textarea></template>
+                  <template x-if="!field.isBoolean && !field.isLong"><input class="field mt-1" :type="field.isNumber?'number':'text'" :step="field.isNumber?'any':null" x-model="selected.payload[field.key]"></template>
+                </label>
+              </template>
+            </div>
+            <div x-show="formFields.length===0" class="muted mt-4 rounded-lg bg-slate-900 p-3 text-xs">No input is required. Run the investigation to request the latest available result.</div>
+            <div class="mt-5 flex flex-wrap gap-2"><button class="btn primary px-5 py-3" @click="runSelected()" :disabled="busy" x-text="busy?'Investigating…':'Run investigation'"></button><button class="btn secondary" @click="print()">Print report</button><label class="muted flex items-center gap-2 text-xs"><input type="checkbox" x-model="showDeveloperView"> Show raw API response</label></div>
+          </div>
+          <div class="space-y-4">
+            <div class="panel p-5"><div class="flex items-center justify-between gap-2"><h2 class="font-bold">Analysis & findings</h2><span class="rounded-full bg-slate-800 px-3 py-1 text-xs" x-text="responseStatus||'READY'"></span></div>
+              <div x-show="resultData" x-cloak class="mt-4 space-y-3"><div class="grid gap-2 sm:grid-cols-2"><template x-for="item in resultSummary" :key="item.key"><div class="rounded-lg bg-slate-900 p-3"><p class="muted text-xs" x-text="item.key.replaceAll('_',' ')"></p><p class="mt-1 break-words text-sm font-bold" x-text="item.value"></p></div></template></div><p class="muted text-xs leading-5" x-text="resultData?.assessment||resultData?.note||resultData?.disclaimer||resultData?.error||'Review the returned fields and flags below.'"></p><template x-if="resultData?.flags?.length"><div><p class="text-xs font-bold">Detected indicators</p><ul class="mt-2 list-disc space-y-1 pl-5 text-xs"><template x-for="(flag,i) in resultData.flags" :key="i"><li x-text="typeof flag==='string'?flag:(flag.flag+' · '+(flag.points??'')+' points')"></li></template></ul></div></template></div>
+              <p x-show="!resultData" class="muted mt-4 text-sm">Run this investigation to display its result, metrics and available findings.</p>
+              <div x-show="showDeveloperView && resultText" x-cloak class="mt-4 border-t border-slate-700 pt-3"><p class="muted text-xs">RAW RESPONSE</p><pre class="mono mt-2 max-h-80 overflow-auto whitespace-pre-wrap break-words text-xs" x-text="resultText"></pre><button class="btn secondary mt-2" @click="copyResult()">Copy response</button></div>
+            </div>
+            <div x-show="isMarketFeature" class="panel p-5"><div class="flex flex-wrap items-center justify-between gap-2"><div><h2 class="font-bold">Historical market movement</h2><p class="muted text-xs">Yahoo Finance history through the existing chart API</p></div><button class="btn secondary" @click="loadFeatureChart()" :disabled="featureChartBusy">Refresh chart</button></div><div class="mt-3 flex gap-2"><input class="field" x-model="featureTicker" placeholder="RELIANCE.NS"><button class="btn primary" @click="loadFeatureChart()">Load</button></div><div class="mt-4 h-64"><canvas id="featurePriceChart"></canvas></div>
+              <div x-show="featureMarketStats" class="mt-4 grid gap-2 sm:grid-cols-3">
+                <div class="rounded-lg bg-slate-900 p-3"><p class="muted text-xs">Period price change</p><p class="mt-1 font-bold" x-text="featureMarketStats?.periodChange"></p></div>
+                <div class="rounded-lg bg-slate-900 p-3"><p class="muted text-xs">Maximum historical drawdown</p><p class="mt-1 font-bold" x-text="featureMarketStats?.maxDrawdown"></p></div>
+                <div class="rounded-lg bg-slate-900 p-3"><p class="muted text-xs">Annualised historical volatility</p><p class="mt-1 font-bold" x-text="featureMarketStats?.annualVolatility"></p></div>
+              </div>
+              <p class="muted mt-2 text-xs" x-text="featureChartMessage"></p></div>
+          </div>
+        </div>
+        <div x-show="selected?.id===12" class="panel p-5"><h2 class="font-bold">Market-crash investigation: interpretation limits</h2><p class="muted mt-2 text-sm leading-6">This existing feature endpoint is a simulated API traffic stress test, not a market-crash prediction engine. The chart above can show historical price movement, but this backend does not calculate a validated crash probability or forecast. FinShield will not invent a crash percentage or present an estimate as a guaranteed prediction.</p></div>
+        <p class="muted pb-4 text-center text-xs">Data may be delayed, incomplete or unavailable. Analytical outputs are screening aids, not investment recommendations.</p>
+      </div>
+    </section>
+
+    <div x-show="activeTab===tabs[0] && !featurePageOpen" x-cloak>
+    <section class="grid gap-4 lg:grid-cols-2">
+      <div class="panel p-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div><h2 class="font-bold">Market quote & volume surveillance</h2><p class="muted text-xs">Enter an NSE or BSE ticker, e.g. RELIANCE.NS</p></div>
+          <button class="btn primary" @click="loadQuote()">Fetch quote</button>
+        </div>
+        <div class="mt-3 flex gap-2"><input class="field" x-model="ticker" placeholder="RELIANCE.NS"><button class="btn secondary" @click="loadChart()">Chart</button></div>
+        <div class="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <template x-for="v in quoteFields" :key="v.label"><div class="rounded-lg bg-slate-900/70 p-3"><p class="muted text-xs" x-text="v.label"></p><p class="mt-1 font-bold" x-text="v.value"></p></div></template>
+        </div>
+        <p class="muted mt-3 text-xs" x-text="quote.data_source||''"></p>
+      </div>
+      <div class="panel p-4">
+        <div class="flex items-center justify-between"><h2 class="font-bold">Price & volume trend</h2><span class="muted text-xs" x-text="ticker"></span></div>
+        <canvas id="priceChart" height="180" class="mt-3"></canvas>
+        <p class="muted mt-2 text-xs">Daily close and volume history. This is a trend chart, not an exchange-grade candlestick terminal.</p>
+      </div>
+    </section>
+
+    <section class="panel p-4">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div><h2 class="font-bold">Persistent watchlist</h2><p class="muted text-xs">Saved in finshield.db</p></div>
+        <div class="flex gap-2"><input class="field !w-44 text-xs" x-model="watchInput" placeholder="TCS.NS"><button class="btn primary" @click="watch('add')">Add</button></div>
+      </div>
+      <div class="mt-3 flex flex-wrap gap-2">
+        <template x-for="item in watchlist" :key="item.ticker">
+          <button class="rounded-full border border-slate-600 px-3 py-2 text-xs" @click="ticker=item.ticker;loadQuote();loadChart()">
+            <span x-text="item.ticker"></span>
+            <span class="ml-2 text-red-300" @click.stop="watchInput=item.ticker;watch('remove')">×</span>
+          </button>
+        </template>
+      </div>
+    </section>
+
+    <section class="panel p-4">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div><h2 class="font-bold">Audit vault & shop ledger</h2><p class="muted text-xs">Persistent SQLite activity and transaction records</p></div>
+        <div class="flex flex-wrap gap-2">
+          <input class="field !w-48 text-xs" x-model="globalSearch" placeholder="Search audit records">
+          <button class="btn secondary" @click="loadAudit()">Search</button>
+          <button class="btn primary" @click="downloadExport('audit')">Export audit CSV</button>
+          <button class="btn secondary" @click="downloadExport('ledger')">Export ledger CSV</button>
+        </div>
+      </div>
+      <div class="mt-4 overflow-x-auto">
+        <table class="w-full text-left text-xs">
+          <thead class="muted border-b border-slate-700"><tr><th class="p-2">Time</th><th class="p-2">Category</th><th class="p-2">Action</th><th class="p-2">Subject</th><th class="p-2">Risk</th><th class="p-2">Score</th></tr></thead>
+          <tbody><template x-for="a in auditRows" :key="a.id"><tr class="border-b border-slate-800"><td class="p-2" x-text="a.created_at"></td><td class="p-2" x-text="a.category"></td><td class="p-2" x-text="a.action"></td><td class="p-2" x-text="a.subject"></td><td class="p-2" x-text="a.risk"></td><td class="p-2" x-text="a.score??'—'"></td></tr></template></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel p-4">
+      <div class="flex flex-wrap items-center justify-between gap-3"><div><h2 class="font-bold">Live endpoint health matrix</h2><p class="muted text-xs">Simulated local gateway telemetry</p></div><button class="btn secondary" @click="loadMetrics()">Refresh</button></div>
+      <div class="mt-3 grid gap-2 md:grid-cols-2">
+        <template x-for="e in metrics.endpoints||[]" :key="e.path"><div class="flex items-center justify-between rounded-lg bg-slate-900/70 p-3 text-xs"><span class="mono" x-text="e.path"></span><span x-text="e.status+' · '+(e.latency_ms??'—')+' ms'"></span></div></template>
+      </div>
+    </section>
+
+    <footer class="muted pb-5 text-center text-xs">
+      FinShield India is an analytical prototype. It is not affiliated with SEBI, NSE, BSE, RBI, GSTN or any lender. Verify data and seek qualified professional advice before acting.
+    </footer>
+    </div>
+  </main>
+
+  <aside x-cloak x-show="showAlerts" x-transition class="fixed right-4 top-20 z-50 max-h-[75vh] w-[min(420px,92vw)] overflow-auto rounded-2xl border border-slate-600 bg-slate-950 p-4 shadow-2xl">
+    <div class="flex justify-between"><h2 class="font-bold">System notification drawer</h2><button @click="showAlerts=false">✕</button></div>
+    <template x-for="a in alerts" :key="a.id"><div class="mt-3 border-b border-slate-800 pb-3 text-xs"><p class="font-bold" x-text="a.category+' · '+a.risk"></p><p x-text="a.action+' — '+a.subject"></p><p class="muted mt-1" x-text="a.created_at"></p></div></template>
+  </aside>  <script>
+    function finshield(){
+      const feature = (id,title,desc,method,path,payload={}) =>
+        ({id,title,desc,method,path,payload});
+
+      return {
+        tabs:["Live Stock Market Terminal","Investigations"],
+        activeTab:"Live Stock Market Terminal",
+        featurePageOpen:false,
+        featureTicker:"RELIANCE.NS",
+        featureChartBusy:false,
+        featureChartMessage:"",
+        featureChart:null,
+        featureMarketStats:null,
+        isAuthenticated:false,
+        firebaseReady:false,
+        authBusy:false,
+        authUser:null,
+        authMessage:"",
+        sessionStarted:false,
+        sessionIntervals:[],
+        loginEmail:"",
+        loginPassword:"",
+        role:"Broker / Cloud Admin",
+        lightMode:false,
+        showAlerts:false,
+        busy:false,
+        ticker:"RELIANCE.NS",
+        watchInput:"",
+        featureFilter:"",
+        globalSearch:"",
+        selected:null,
+        payloadText:"{}",
+        resultData:null,
+        showDeveloperView:false,
+        marketMovers:{movers:[],gainers:[],losers:[],sectors:[]},
+        paper:{ticker:"RELIANCE.NS",side:"BUY",quantity:1,capital:100000,leverage:1,entry_price:0,tip_text:""},
+        paperResult:null,
+        resultText:"",
+        responseStatus:"",
+        quote:{},
+        pulse:{},
+        metrics:{},
+        health:{},
+        watchlist:[],
+        auditRows:[],
+        alerts:[],
+        chart:null,
+        kpis:[],
+        features:[
+          feature(1,"Live NSE/BSE ticker fetcher","Fetch price, change, high, low and volume for a Yahoo Finance ticker.","GET","/api/market?ticker=RELIANCE.NS"),
+          feature(2,"Nifty 50 & Sensex market pulse","Refresh index values and daily percentage changes.","GET","/api/pulse"),
+          feature(3,"Volume-spike anomaly detector","Compare the latest available volume with a 20-session average.","GET","/api/market?ticker=RELIANCE.NS"),
+          feature(4,"Pump-and-dump tip NLP scanner","Scan pasted Telegram, WhatsApp or social-media tip text.","POST","/api/scan",{ticker:"RELIANCE.NS",volume_spike:0,message:"Guaranteed profit. Buy before announcement. Secret tip in our Telegram group."}),
+          feature(5,"Surveillance red-flag report","Generate and persist a structured rule-based screening report.","POST","/api/scan",{ticker:"RELIANCE.NS",volume_spike:0,message:""}),
+          feature(6,"Inject pump-and-dump stress test","Toggle the local traffic-surge simulation.","POST","/api/stress-test",{enabled:true}),
+          feature(7,"Custom persistent watchlist","Add or remove an NSE/BSE ticker from SQLite.","POST","/api/watchlist",{ticker:"TCS.NS"}),
+          feature(8,"Intraday price & volume trend chart","Load OHLC price history and volume for the selected ticker.","GET","/api/chart?ticker=RELIANCE.NS&period=1mo&interval=1d"),
+          feature(9,"Insider/bulk-deal risk scorer","Score debt-to-equity and promoter pledge inputs; not a finding of insider trading.","POST","/api/debt-risk",{debt:100,equity:200,pledged_pct:15}),
+          feature(10,"Sectoral heatmap","Compare representative sector tickers using their latest available quote changes.","GET","/api/pulse"),
+          feature(11,"Incoming API traffic monitor","View locally simulated requests-per-second telemetry.","GET","/api/metrics"),
+          feature(12,"Market crash / Budget Day surge","Simulate a traffic increase from 500 to 25,000 requests per second.","POST","/api/stress-test",{enabled:true}),
+          feature(13,"Dynamic worker-node auto-scaler","View simulated worker-node changes; no cloud instances are provisioned.","GET","/api/metrics"),
+          feature(14,"Priority API circuit breaker","Submit a simulated order request; no exchange order is sent.","POST","/api/execute-order",{ticker:"RELIANCE.NS",side:"BUY",quantity:1}),
+          feature(15,"INR cloud cost-savings calculator","View simulated infrastructure cost savings.","GET","/api/metrics"),
+          feature(16,"DPDP PII firewall scanner","Detect and mask PAN, Aadhaar, phone and UPI-like strings in text.","POST","/api/pii-scan",{text:"Sample: PAN ABCDE1234F, phone 9876543210"}),
+          feature(17,"DDoS & bot IP rate-limit simulator","Simulate a request threshold decision for a valid IP address.","POST","/api/rate-limit",{ip:"192.0.2.10",requests:150,limit:100}),
+          feature(18,"Endpoint health & latency matrix","View local endpoint health and illustrative latency values.","GET","/api/metrics"),
+          feature(19,"Incident post-mortem exporter","Generate a local infrastructure incident snapshot.","GET","/api/postmortem"),
+          feature(20,"Altman Z-score calculator","Estimate the traditional five-factor Altman Z-score.","POST","/api/altman",{company:"Example Ltd",working_capital:100,retained_earnings:150,ebit:80,market_equity:400,total_liabilities:200,sales:600,total_assets:500}),
+          feature(21,"Promoter pledge & debt analyser","Calculate a heuristic score from debt, equity and pledged-share percentage.","POST","/api/debt-risk",{debt:100,equity:200,pledged_pct:15}),
+          feature(22,"Earnings-call / annual-report scanner","Scan supplied document text for manipulation-style language indicators.","POST","/api/keyword-scan",{company:"Example Ltd",text:""}),
+          feature(23,"IPO DRHP risk checklist","Review checklist inputs and estimate issue value from price × shares.","POST","/api/ipo",{issue_price:100,shares:1000000,profitable:false,manageable_debt:false,promoter_clear:false,litigation_disclosed:false,use_of_proceeds_clear:false,valuation_justified:false,related_party_disclosed:false}),
+          feature(24,"Vendor / counterparty default risk","Score payment delays, overdue days, dependency and disputes.","POST","/api/vendor-risk",{late_payments:10,overdue_days:30,dependency_pct:20,disputes:1}),
+          feature(25,"B2B contract clause auditor","Identify common clauses in pasted contract text.","POST","/api/contract-audit",{text:""}),
+          feature(26,"GST / corporate tax estimator","Estimate income tax using simplified old or new regime slabs.","POST","/api/tax",{income:1200000,regime:"new"}),
+          feature(27,"Working capital optimiser","Calculate the cash-conversion cycle from inventory, receivable and payable days.","POST","/api/working-capital",{inventory_days:45,receivable_days:30,payable_days:25}),
+          feature(28,"Executive boardroom print summary","Print the current dashboard using the browser print dialog.","LOCAL","print"),
+          feature(29,"Daily Khata & cash-flow tracker","Save an income or expense entry in the SQLite ledger.","POST","/api/ledger",{branch:"Main",kind:"income",description:"Counter sales",amount:1000,reference:""}),
+          feature(30,"GSTIN validator & invoice tax calculator","Validate GSTIN format/checksum and calculate CGST/SGST or IGST.","POST","/api/invoice",{invoice_no:"INV-1001",customer:"Customer",gstin:"",amount:10000,rate:18,interstate:false,branch:"Main"}),
+          feature(31,"UPI transaction anomaly checker","Check transaction ID format and supplied reference; cannot verify payment.","POST","/api/upi-check",{transaction_id:"TXN12345678",reference:"BANKREF123",amount:1000}),
+          feature(32,"Invoice discounting liquidity estimator","Estimate advance after a discount rate; not a lending approval.","POST","/api/liquidity",{invoice_value:100000,discount_pct:2,days_to_due:30}),
+          feature(33,"Inventory stock-out / festival forecaster","Estimate demand uplift, reorder level and stock-out days.","POST","/api/inventory",{stock:100,daily_sales:10,lead_days:7,festival_uplift_pct:30}),
+          feature(34,"Mudra / CGTMSE EMI calculator","Estimate loan EMI and EMI-to-income ratio; not a lender eligibility decision.","POST","/api/loan",{loan_amount:500000,annual_rate:10,months:60,monthly_income:50000}),
+          feature(35,"Supplier price-hike / margin analyser","Calculate new gross margin and the price needed for a target margin.","POST","/api/margin",{old_cost:60,new_cost:70,selling_price:100,target_margin_pct:20}),
+          feature(36,"Multi-shop branch leaderboard","Compare recorded income, expenses and net totals by branch.","GET","/api/branches"),
+          feature(37,"WhatsApp / SMS payment reminder","Generate an English or Hindi payment reminder.","POST","/api/reminder",{customer:"Customer",invoice_no:"INV-1001",amount:5000,language:"en"}),
+          feature(38,"Live portfolio tracker","Save a position; current portfolio market values are fetched from Yahoo Finance.","POST","/api/portfolio",{ticker:"RELIANCE.NS",buy_price:1200,quantity:10,sector:"Energy"}),
+          feature(39,"Portfolio concentration / sector exposure","Show current position values and sector weights.","GET","/api/portfolio"),
+          feature(40,"Stop-loss & position sizing","Calculate maximum risk amount and approximate share quantity.","POST","/api/position-size",{capital:100000,risk_pct:1,entry:1000,stop:950}),
+          feature(41,"F&O over-trading / margin guardrail","Heuristically score trade frequency, losses and margin use.","POST","/api/fno-guard",{trades_per_day:8,daily_loss:5000,capital:100000,margin_used:50000}),
+          feature(42,"SIP & step-up compounding simulator","Estimate contributions and compounded future value.","POST","/api/sip",{monthly:5000,annual_return:12,years:15,step_up:10}),
+          feature(43,"Capital gains tax estimator","Illustrate equity STCG/LTCG rates using holding days and positive gain.","POST","/api/capital-gains",{gain:100000,holding_days:400,asset_type:"equity"}),
+          feature(44,"Dividend yield / passive income","Estimate annual dividend income and indicated yield.","POST","/api/dividend",{shares:100,dividend_per_share:10,price:1000}),
+          feature(45,"Scam / phishing text checker","Scan pasted broker-app or fake-notice text for common scam phrases.","POST","/api/scam-check",{text:""}),
+          feature(46,"Persistent audit history","Search stored market scans, security events and ledger actions.","GET","/api/audit"),
+          feature(47,"One-click CSV data export","Download audit, ledger, invoices or watchlist records.","LOCAL","export"),
+          feature(48,"Global instant audit search","Filter audit records by text.","GET","/api/audit?q="),
+          feature(49,"Role-based view switcher","Switch the dashboard perspective; this is a UI view preference, not access control.","LOCAL","role"),
+          feature(50,"System alert ticker / drawer","Load recent audit events as notifications.","GET","/api/alerts"),
+          feature(51,"API playground / webhook tester","Call read-only local endpoints through the built-in test client.","POST","/api/playground",{path:"/api/health",method:"GET"}),
+          feature(52,"Keyboard shortcuts / contrast mode","Ctrl+K focuses the feature filter; Alt+H toggles high contrast.","LOCAL","shortcuts")
+        ],
+        get visibleFeatures(){
+          const q=this.featureFilter.toLowerCase();
+          return this.features.filter(f=>
+            (f.title.toLowerCase().includes(q)||f.desc.toLowerCase().includes(q)));
+        },
+        get isMarketFeature(){return [1,3,8,12].includes(this.selected?.id);},
+        get formFields(){
+          const payload=this.selected?.payload||{};
+          return Object.entries(payload).map(([key,value])=>({key,value,
+            isBoolean:typeof value==="boolean",
+            isLong:typeof value==="string" && (value.length>70 || ["text","message","tip_text"].includes(key)),
+            isNumber:typeof value==="number"}));
+        },
+        get resultSummary(){
+          if(!this.resultData || typeof this.resultData!=="object")return [];
+          return Object.entries(this.resultData).filter(([k,v])=>
+            v===null || ["string","number","boolean"].includes(typeof v))
+            .slice(0,10).map(([key,value])=>({key,value:
+              typeof value==="number" ? (/(price|amount|value|tax|pnl|margin|emi|income|revenue|cost|gain|loss|total|capital|invested|corpus)/i.test(key) ? "₹"+Number(value).toLocaleString("en-IN",{maximumFractionDigits:2}) : value.toLocaleString("en-IN")) : value}));
+        },
+        get quoteFields(){
+          return [
+            {label:"Last price",value:this.quote.price??"—"},
+            {label:"Change %",value:this.quote.change_pct!=null?this.quote.change_pct+"%":"—"},
+            {label:"Day high",value:this.quote.day_high??"—"},
+            {label:"Day low",value:this.quote.day_low??"—"},
+            {label:"Volume",value:this.quote.volume?.toLocaleString("en-IN")??"—"},
+            {label:"20D avg volume",value:this.quote.average_volume_20d?.toLocaleString("en-IN")??"—"},
+            {label:"Volume spike",value:this.quote.volume_spike_pct!=null?this.quote.volume_spike_pct+"%":"—"},
+            {label:"Currency",value:this.quote.currency??"INR"}
+          ];
+        },
+        tabsFor(id){
+          if(id<=10)return "Market & Surveillance";
+          if(id<=19)return "Cloud & Security";
+          if(id<=28)return "Corporate Forensics";
+          if(id<=37)return "MSME Command";
+          if(id<=45)return "Portfolio Shield";
+          return "Audit & Utilities";
+        },
+        async init(){
+          this.activeTab=this.tabs[0];
+          this.initFirebaseAuth();
+        },
+        async startAuthenticatedSession(){
+          if(this.sessionStarted)return;
+          this.sessionStarted=true;
+          await Promise.all([this.loadHealth(),this.loadMetrics(),this.loadPulse(),this.loadWatchlist(),this.loadAudit(),this.loadAlerts(),this.loadMovers()]);
+          await this.loadQuote();
+          await this.loadChart();
+          this.sessionIntervals=[
+            setInterval(()=>this.loadMetrics(),3000),
+            setInterval(()=>this.loadPulse(),30000),
+            setInterval(()=>this.loadAlerts(),15000),
+            setInterval(()=>this.loadMovers(),60000)
+          ];
+        },
+        stopAuthenticatedSession(){
+          this.sessionIntervals.forEach(id=>clearInterval(id));
+          this.sessionIntervals=[];
+          this.sessionStarted=false;
+          this.health={};this.metrics={};this.quote={};this.pulse={};
+          this.watchlist=[];this.auditRows=[];this.alerts=[];this.marketMovers={movers:[],gainers:[],losers:[],sectors:[]};
+        },
+        initFirebaseAuth(){
+          try{
+            const cfg=window.FINSHIELD_FIREBASE_CONFIG;
+            const ready=cfg && cfg.apiKey && !String(cfg.apiKey).includes("PASTE_") && cfg.projectId && !String(cfg.projectId).includes("PASTE_");
+            if(!ready || !window.firebase){this.firebaseReady=false;this.authMessage="Add your Firebase Web App config to static/firebase-config.js to activate sign-in.";return;}
+            if(!firebase.apps.length)firebase.initializeApp(cfg);
+            this.firebaseReady=true;
+            firebase.auth().onAuthStateChanged(user=>{
+              const wasAuthenticated=this.isAuthenticated;
+              this.authUser=user;
+              this.isAuthenticated=!!user;
+              if(user)this.startAuthenticatedSession();
+              else if(wasAuthenticated || this.sessionStarted)this.stopAuthenticatedSession();
+            });
+          }catch(e){this.firebaseReady=false;this.authMessage="Firebase setup error: "+e.message;}
+        },
+        async signInEmail(){
+          if(!this.firebaseReady)return;
+          this.authBusy=true;this.authMessage="";
+          try{await firebase.auth().signInWithEmailAndPassword(this.loginEmail.trim(),this.loginPassword);}catch(e){this.authMessage=e.message;}finally{this.authBusy=false;}
+        },
+        async createAccount(){
+          if(!this.firebaseReady)return;
+          this.authBusy=true;this.authMessage="";
+          try{await firebase.auth().createUserWithEmailAndPassword(this.loginEmail.trim(),this.loginPassword);}catch(e){this.authMessage=e.message;}finally{this.authBusy=false;}
+        },
+async signInGoogle(){
+  if(!this.firebaseReady)return;
+  this.authBusy=true;
+  this.authMessage="";
+  try{
+    const provider=new firebase.auth.GoogleAuthProvider();
+    const result=await firebase.auth().signInWithPopup(provider);
+    console.log("FINSHIELD GOOGLE LOGIN:", result.user);
+  }catch(e){
+    console.error("FINSHIELD GOOGLE LOGIN ERROR:",e.code,e.message);
+    this.authMessage=e.message;
+    this.authBusy=false;
+  }
+},
+
+        async resetPassword(){
+          if(!this.firebaseReady || !this.loginEmail.trim()){this.authMessage="Enter your email address first.";return;}
+          try{await firebase.auth().sendPasswordResetEmail(this.loginEmail.trim());this.authMessage="Password reset email sent.";}catch(e){this.authMessage=e.message;}
+        },
+        async signOutUser(){try{await firebase.auth().signOut();}catch(e){this.authMessage=e.message;}},
+        closeFeaturePage(){this.featurePageOpen=false;this.activeTab=this.tabs[1];},
+        async loadFeatureChart(){
+          if(!this.featureTicker.trim())return;
+          this.featureChartBusy=true;this.featureChartMessage="Loading historical price data…";
+          try{
+            const symbol=this.featureTicker.trim();
+            const data=await this.api("/api/chart?ticker="+encodeURIComponent(symbol)+"&period=6mo&interval=1d");
+            const rows=Array.isArray(data)?data:(data.history||data.data||[]);
+            if(!rows.length)throw new Error("The chart endpoint returned no historical rows for this symbol.");
+            const closes=rows.map(x=>Number(x.close)).filter(x=>Number.isFinite(x)&&x>0);
+            if(closes.length>=2){
+              const returns=[];for(let i=1;i<closes.length;i++)returns.push((closes[i]/closes[i-1])-1);
+              const mean=returns.reduce((a,b)=>a+b,0)/returns.length;
+              const variance=returns.reduce((a,b)=>a+Math.pow(b-mean,2),0)/Math.max(1,returns.length-1);
+              let peak=closes[0],maxDrawdown=0;for(const price of closes){peak=Math.max(peak,price);maxDrawdown=Math.min(maxDrawdown,(price/peak)-1);}
+              this.featureMarketStats={periodChange:(((closes.at(-1)/closes[0])-1)*100).toFixed(2)+"%",maxDrawdown:(maxDrawdown*100).toFixed(2)+"%",annualVolatility:(Math.sqrt(variance)*Math.sqrt(252)*100).toFixed(2)+"%"};
+            }else this.featureMarketStats=null;
+            const canvas=document.getElementById("featurePriceChart");
+            if(this.featureChart)this.featureChart.destroy();
+            this.featureChart=new Chart(canvas,{type:"line",data:{labels:rows.map(x=>x.time||x.date),datasets:[{label:"Closing price",data:rows.map(x=>x.close),borderWidth:2,tension:.25,pointRadius:0}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{color:"#b8c8dc"}}},scales:{x:{ticks:{color:"#91a4bf",maxTicksLimit:7}},y:{ticks:{color:"#91a4bf"}}}}});
+            this.featureChartMessage="Showing "+rows.length+" historical observations for "+symbol+". Data may be delayed.";
+          }catch(e){this.featureChartMessage=e.message;}finally{this.featureChartBusy=false;}
+        },
+        selectFeature(f){
+          let initial={...(f.payload||{})};
+          if(f.method==="GET" && !Object.keys(initial).length){
+            const query=(f.path.split("?")[1]||"");
+            for(const [k,v] of new URLSearchParams(query).entries())initial[k]=v;
+          }
+          this.selected={...f,payload:initial};
+          this.activeTab=this.tabs[1];
+          this.featurePageOpen=true;
+          this.featureTicker=(initial.ticker||this.ticker||"RELIANCE.NS").replace(/\.NS$|\.BO$/i, (m)=>m);
+          this.featureChartMessage="Load a ticker to inspect historical prices. No crash probability is calculated by the current backend.";         
+          this.payloadText=JSON.stringify(initial,null,2);
+          this.resultData=null;
+          this.resultText="";
+          this.responseStatus="";
+          if(f.id===28)this.resultText="Use the Print boardroom view button to open the browser print dialog.";
+          if(f.id===47)this.resultText="Choose an export link in the Audit Vault section below.";
+          if(f.id===49)this.resultText="Use the role selector in the header. It changes the dashboard perspective only.";
+          if(f.id===52)this.resultText="Ctrl+K: focus feature search. Alt+H: toggle high contrast.";
+        },
+        resetPayload(){
+          if(this.selected){
+            const original=this.features.find(x=>x.id===this.selected.id);
+            this.selected.payload={...(original?.payload||{})};
+            if(this.selected.method==="GET" && !Object.keys(this.selected.payload).length){
+              for(const [k,v] of new URLSearchParams(this.selected.path.split("?")[1]||"").entries())this.selected.payload[k]=v;
+            }
+          }
+        },
+        async api(path,method="GET",payload=null){
+          const verb=String(method||"GET").toUpperCase();
+          if(!this.authUser)throw new Error("Please sign in to access FinShield APIs.");
+          const idToken=await this.authUser.getIdToken();
+          const options={method:verb,headers:{"Content-Type":"application/json","Authorization":"Bearer "+idToken}};
+          // Fetch does not allow a request body with GET or HEAD.
+          if(payload!==null && verb!=="GET" && verb!=="HEAD"){
+            options.body=JSON.stringify(payload);
+          }
+          const response=await fetch(path,options);
+          const data=await response.json().catch(()=>({ok:false,error:"Invalid server response"}));
+          if(!response.ok||data.ok===false)throw new Error(data.error||"Request failed");
+          return data.data!==undefined?data.data:data;
+        },
+        async runSelected(){
+          if(!this.selected)return;
+          if(this.selected.method==="LOCAL"){
+            if(this.selected.path==="print")window.print();
+            if(this.selected.path==="export")this.resultText="Use the CSV export links in the Audit Vault.";
+            if(this.selected.path==="role")this.resultText="Current view: "+this.role;
+            if(this.selected.path==="shortcuts")this.resultText="Ctrl+K focuses feature search; Alt+H toggles contrast.";
+            return;
+          }
+          const payload={...(this.selected.payload||{})};
+          this.busy=true;
+          this.responseStatus="REQUEST SENT";
+          try{
+            let path=this.selected.path.split("?")[0];
+            if(this.selected.method==="GET" && Object.keys(payload).length){
+              const params=new URLSearchParams(payload);
+              path+="?"+params.toString();
+            }
+            const requestBody=(this.selected.method==="GET" || this.selected.method==="HEAD")?null:payload;
+            const data=await this.api(path,this.selected.method,requestBody);
+            this.resultData=data;
+            this.resultText=JSON.stringify(data,null,2);
+            this.responseStatus="SUCCESS";
+            await this.refreshData();
+          }catch(e){
+            this.resultData={error:e.message};
+            this.resultText=JSON.stringify({error:e.message},null,2);
+            this.responseStatus="ERROR";
+          }finally{this.busy=false;}
+        },
+        async loadMovers(){
+          try{this.marketMovers=await this.api("/api/market-movers");}catch(e){this.marketMovers={movers:[],gainers:[],losers:[],sectors:[],error:e.message};}
+        },
+        async runPaperTrade(){
+          try{
+            this.paperResult=await this.api("/api/paper-trade","POST",{...this.paper});
+            await this.loadAlerts();
+          }catch(e){this.paperResult={error:e.message,decision:"NOT RUN"};}
+        },
+        setTerminalTicker(symbol){
+          this.ticker=symbol;
+          this.paper.ticker=symbol;
+          this.loadQuote();
+          this.loadChart();
+        },
+        async refreshData(){
+          await Promise.all([this.loadMetrics(),this.loadAudit(),this.loadAlerts(),this.loadWatchlist()]);
+        },
+        async loadHealth(){
+          try{this.health=await this.api("/api/health");}catch(e){this.health={status:"OFFLINE"};}
+        },
+        async loadMetrics(){
+          try{
+            this.metrics=await this.api("/api/metrics");
+            this.kpis=[
+              {label:"Simulated API traffic",value:(this.metrics.requests_per_second||0).toLocaleString("en-IN")+" req/s",note:this.metrics.traffic_mode},
+              {label:"Worker nodes",value:this.metrics.nodes??"—",note:"Local simulation only"},
+              {label:"Priority API latency",value:(this.metrics.order_latency_ms??"—")+" ms",note:"Illustrative target telemetry"},
+              {label:"Simulated cost saved",value:"₹"+(this.metrics.cost_saved_inr??0).toFixed(2),note:"Not actual cloud billing"}
+            ];
+          }catch(e){}
+        },
+        async loadPulse(){
+          try{this.pulse=await this.api("/api/pulse");}catch(e){}
+        },
+        async loadQuote(){
+          try{
+            this.quote=await this.api("/api/market?ticker="+encodeURIComponent(this.ticker));
+          }catch(e){this.quote={error:e.message};this.resultText=e.message;}
+        },
+        async loadChart(){
+          try{
+            const data=await this.api("/api/chart?ticker="+encodeURIComponent(this.ticker)+"&period=1mo&interval=1d");
+            this.drawChart(data);
+          }catch(e){this.resultText=e.message;}
+        },
+        drawChart(data){
+          const canvas=document.getElementById("priceChart");
+          if(!canvas)return;
+          if(this.chart)this.chart.destroy();
+          this.chart=new Chart(canvas,{
+            type:"line",
+            data:{
+              labels:data.map(x=>x.time),
+              datasets:[
+                {label:"Close price (₹)",data:data.map(x=>x.close),borderWidth:2,tension:.25,yAxisID:"y"},
+                {label:"Volume",data:data.map(x=>x.volume),borderWidth:1,tension:.15,yAxisID:"y1"}
+              ]
+            },
+            options:{
+              responsive:true,
+              interaction:{mode:"index",intersect:false},
+              plugins:{legend:{labels:{color:"#b8c8dc"}}},
+              scales:{
+                x:{ticks:{color:"#91a4bf",maxTicksLimit:7}},
+                y:{position:"left",ticks:{color:"#91a4bf"}},
+                y1:{position:"right",grid:{drawOnChartArea:false},ticks:{color:"#91a4bf"}}
+              }
+            }
+          });
+        },
+        async loadWatchlist(){
+          try{this.watchlist=await this.api("/api/watchlist");}catch(e){}
+        },
+        async watch(mode){
+          try{
+            await this.api("/api/watchlist","POST",{ticker:this.watchInput,remove:mode==="remove"});
+            this.watchInput="";
+            await this.loadWatchlist();
+          }catch(e){this.resultText=e.message;}
+        },
+        async loadAudit(){
+          try{
+            this.auditRows=await this.api("/api/audit?q="+encodeURIComponent(this.globalSearch));
+          }catch(e){}
+        },
+        async loadAlerts(){
+          try{this.alerts=await this.api("/api/alerts");}catch(e){}
+        },
+        async stress(){
+          try{
+            const data=await this.api("/api/stress-test","POST",{});
+            this.resultText=JSON.stringify(data,null,2);
+            await this.loadMetrics();
+          }catch(e){this.resultText=e.message;}
+        },
+        async downloadExport(kind){
+          try{
+            if(!this.authUser)throw new Error("Please sign in first.");
+            const token=await this.authUser.getIdToken();
+            const response=await fetch("/api/export-csv?kind="+encodeURIComponent(kind),{headers:{"Authorization":"Bearer "+token}});
+            if(!response.ok){const err=await response.json().catch(()=>({}));throw new Error(err.error||"Export request failed");}
+            const blob=await response.blob();
+            const url=URL.createObjectURL(blob);
+            const a=document.createElement("a");a.href=url;a.download="finshield-"+kind+".csv";document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);
+          }catch(e){this.authMessage=e.message;}
+        },
+        print(){window.print();},
+        copyResult(){
+          navigator.clipboard?.writeText(this.resultText||"").then(()=>this.responseStatus="COPIED").catch(()=>{});
+        },
+        shortcuts(event){
+          if(event.ctrlKey&&event.key.toLowerCase()==="k"){
+            event.preventDefault();
+            this.featureFilter="";
+            document.querySelector('input[placeholder="Search by feature name…"]')?.focus();
+          }
+          if(event.altKey&&event.key.toLowerCase()==="h"){
+            event.preventDefault();
+            this.lightMode=!this.lightMode;
+          }
+        }
+      }
+    }
+  </script>
+  </div>
+  <script>
+    if ('serviceWorker' in navigator && location.protocol === 'https:') {
+      window.addEventListener('load', () => navigator.serviceWorker.register('/static/service-worker.js').catch(err => console.warn('PWA service worker:', err)));
+    }
+  </script>
+</body>
+</html>
