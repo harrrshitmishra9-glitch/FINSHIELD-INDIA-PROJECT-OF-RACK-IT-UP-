@@ -3,3 +3,4 @@ gunicorn
 requests
 python-dotenv
 yfinance
+firebase-admin>=6.5.0,<8.0.0
